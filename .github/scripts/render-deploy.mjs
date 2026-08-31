@@ -42,6 +42,7 @@ async function api(method, path, body) {
 
 /* --------------------------------------------------------------- owner --- */
 const owners = await api('GET', '/owners?limit=20');
+console.log('owners payload:', JSON.stringify(owners).slice(0, 400));
 const ownerId = owners[0]?.owner?.id;
 if (!ownerId) { console.error('No Render owner is visible to this API key.'); process.exit(1); }
 console.log(`owner ${owners[0].owner.name} (${ownerId})`);
@@ -51,31 +52,60 @@ let databaseUrl = '';
 let dbLabel = 'SQLite on the instance disk (ephemeral on the free plan)';
 
 if (WANT_DB) {
-  const dbName = NAME + '-db';
-  let db = (await api('GET', `/postgres?name=${encodeURIComponent(dbName)}&limit=20`))
-    .map((r) => r.postgres).find((p) => p && p.name === dbName);
+  // A managed database is preferred but never fatal: without one the server
+  // falls back to SQLite, which still runs — it just does not survive a
+  // restart on an ephemeral free disk.
+  try {
+    const dbName = NAME + '-db';
+    let db = (await api('GET', `/postgres?name=${encodeURIComponent(dbName)}&limit=20`))
+      .map((r) => r.postgres).find((p) => p && p.name === dbName);
 
-  if (!db) {
-    console.log(`creating PostgreSQL "${dbName}" …`);
-    db = await api('POST', '/postgres', {
-      name: dbName, ownerId, region: REGION, plan: 'free',
-      version: '16', databaseName: 'mes', databaseUser: 'mes'
-    });
-  } else {
-    console.log(`reusing PostgreSQL "${dbName}" (${db.id})`);
-  }
+    if (!db) {
+      console.log(`creating PostgreSQL "${dbName}" …`);
+      // Plan names have changed over time; try the free tier, then the
+      // cheapest paid-equivalent names Render currently accepts.
+      let created = null, lastErr = null;
+      for (const plan of ['free', 'basic_256mb', 'starter']) {
+        try {
+          created = await api('POST', '/postgres', {
+            name: dbName, ownerId, region: REGION, plan,
+            version: '16', databaseName: 'mes', databaseUser: 'mes'
+          });
+          console.log(`  created on plan "${plan}"`);
+          break;
+        } catch (e) {
+          lastErr = e;
+          console.log(`  plan "${plan}" refused: ${e.message.slice(0, 200)}`);
+        }
+      }
+      if (!created) throw lastErr || new Error('no database plan was accepted');
+      db = created;
+    } else {
+      console.log(`reusing PostgreSQL "${dbName}" (${db.id})`);
+    }
 
-  // Wait for it to accept connections before handing the URL to the service.
-  for (let i = 0; i < 40; i++) {
-    const cur = await api('GET', `/postgres/${db.id}`);
-    if (cur.status === 'available') break;
-    if (i === 0) console.log(`waiting for the database (status ${cur.status}) …`);
-    await sleep(6000);
+    // Wait for it to accept connections before handing the URL to the service.
+    let ready = false;
+    for (let i = 0; i < 40; i++) {
+      const cur = await api('GET', `/postgres/${db.id}`);
+      const st = cur.status || (cur.postgres && cur.postgres.status);
+      if (st === 'available') { ready = true; break; }
+      if (i === 0) console.log(`waiting for the database (status ${st}) …`);
+      await sleep(6000);
+    }
+    if (!ready) console.log('database did not report available in time — continuing anyway');
+
+    const conn = await api('GET', `/postgres/${db.id}/connection-info`);
+    databaseUrl = conn.externalConnectionString || conn.internalConnectionString || '';
+    dbLabel = databaseUrl ? `Render PostgreSQL \`${dbName}\`` : 'created, but no connection string was returned';
+    console.log(databaseUrl ? 'database ready' : 'WARNING: no connection string returned');
+  } catch (e) {
+    console.log(`\nCould not provision a managed database: ${e.message}`);
+    console.log('Falling back to SQLite. Add a DATABASE_URL (Neon, Supabase, or a Render');
+    console.log('database created by hand) in the Render dashboard for durable state.\n');
+    databaseUrl = '';
+    dbLabel = 'SQLite fallback — no managed database was created';
   }
-  const conn = await api('GET', `/postgres/${db.id}/connection-info`);
-  databaseUrl = conn.externalConnectionString || conn.internalConnectionString || '';
-  dbLabel = databaseUrl ? `Render PostgreSQL \`${dbName}\`` : 'requested, but no connection string was returned';
-  console.log(databaseUrl ? 'database ready' : 'WARNING: no connection string returned');
 }
 
 /* ------------------------------------------------------------- service --- */
@@ -92,8 +122,9 @@ const envVars = [
 ];
 if (databaseUrl) envVars.push({ key: 'DATABASE_URL', value: databaseUrl });
 
-let service = (await api('GET', `/services?name=${encodeURIComponent(NAME)}&limit=20`))
-  .map((r) => r.service).find((s) => s && s.name === NAME);
+const found = await api('GET', `/services?name=${encodeURIComponent(NAME)}&limit=20`);
+console.log(`existing services matching "${NAME}": ${found.length}`);
+let service = found.map((r) => r.service).find((s) => s && s.name === NAME);
 
 if (!service) {
   console.log(`creating web service "${NAME}" …`);

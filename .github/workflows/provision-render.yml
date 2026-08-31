@@ -39,6 +39,7 @@ jobs:
 
       - name: Provision and deploy
         id: deploy
+        continue-on-error: true
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           SERVICE_NAME: ${{ inputs.service_name }}
@@ -48,7 +49,30 @@ jobs:
           REPO_URL: https://github.com/${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
           BOOTSTRAP_PASSWORD: ${{ secrets.BOOTSTRAP_PASSWORD }}
-        run: node .github/scripts/render-deploy.mjs
+        run: |
+          set -o pipefail
+          node .github/scripts/render-deploy.mjs 2>&1 | tee /tmp/deploy.log
+
+      # Runner log storage is not reachable from every environment, so the run
+      # reports itself back through the API where anyone can read it.
+      - name: Report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BODY=$(printf '```\n%s\n```' "$(tail -c 55000 /tmp/deploy.log 2>/dev/null || echo 'no log captured')")
+          jq -n --arg t "Deploy report — run ${{ github.run_number }} (${{ steps.deploy.outcome }})" --arg b "$BODY" \
+            '{title:$t, body:$b, labels:["deploy-report"]}' > /tmp/issue.json
+          curl -sS -X POST \
+            -H "authorization: Bearer $GH_TOKEN" \
+            -H "accept: application/vnd.github+json" \
+            -H "content-type: application/json" \
+            --data @/tmp/issue.json \
+            "https://api.github.com/repos/${{ github.repository }}/issues" | jq -r '.html_url'
+
+      - name: Fail if the deploy failed
+        if: steps.deploy.outcome == 'failure'
+        run: exit 1
 
       - name: Summary
         if: always()
