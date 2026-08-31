@@ -12,6 +12,7 @@ const NAME = process.env.SERVICE_NAME || 'nxtcell-mes';
 const REGION = process.env.REGION || 'singapore';
 const WANT_DB = String(process.env.WANT_DB) === 'true';
 const DEMO = String(process.env.DEMO) === 'true';
+const RESET_ADMIN = String(process.env.RESET_ADMIN) === 'true';
 const REPO = process.env.REPO_URL;
 const BRANCH = process.env.BRANCH || 'main';
 const API = 'https://api.render.com/v1';
@@ -122,7 +123,8 @@ const envVars = [
   { key: 'ALLOW_DEMO_LOGIN', value: DEMO ? 'true' : 'false' },
   { key: 'WORLD_SEED', value: '20260827' },
   { key: 'TRUST_PROXY', value: 'true' },
-  { key: 'LOG_LEVEL', value: 'info' }
+  { key: 'LOG_LEVEL', value: 'info' },
+  { key: 'RESET_ADMIN_PASSWORD', value: RESET_ADMIN ? 'true' : 'false' }
 ];
 if (databaseUrl) envVars.push({ key: 'DATABASE_URL', value: databaseUrl });
 
@@ -158,11 +160,13 @@ if (!service) {
   // Keep the existing SESSION_SECRET so live sessions survive a redeploy.
   const existing = await api('GET', `/services/${service.id}/env-vars?limit=50`);
   const keep = new Map(existing.map((r) => [r.envVar.key, r.envVar.value]));
+  // Keep the values that must stay stable across deploys — unless we have
+  // been asked to reset the administrator, in which case the secret wins.
+  const stable = RESET_ADMIN ? ['SESSION_SECRET', 'DEMO_PASSWORD'] : ['SESSION_SECRET', 'BOOTSTRAP_PASSWORD', 'DEMO_PASSWORD'];
   for (const v of envVars) {
-    if (['SESSION_SECRET', 'BOOTSTRAP_PASSWORD', 'DEMO_PASSWORD'].includes(v.key) && keep.has(v.key)) {
-      v.value = keep.get(v.key);
-    }
+    if (stable.includes(v.key) && keep.has(v.key)) v.value = keep.get(v.key);
   }
+  if (RESET_ADMIN) console.log('resetting the bootstrap administrator password from the repository secret');
   await api('PUT', `/services/${service.id}/env-vars`, envVars);
 }
 

@@ -53,6 +53,7 @@ environments without a rebuild.
 | `BOOTSTRAP_ADMIN` | `USR-001` | which seeded user gets the bootstrap password |
 | `BOOTSTRAP_PASSWORD` | `Nxtcell@2026` | that user's initial password |
 | `DEMO_PASSWORD` | `Nxtcell@2026` | initial password for every other seeded user |
+| `RESET_ADMIN_PASSWORD` | `false` | break-glass. On start-up, resets the bootstrap administrator's password from `BOOTSTRAP_PASSWORD`, clears any lockout and revokes their sessions. Set it, restart once, then set it back to `false`. |
 | `ALLOW_DEMO_LOGIN` | `true` | show the role picker on the sign-in screen. **Set to `false` for anything real.** |
 | `WORLD_SEED` | `20260827` | integer seed for the generated plant |
 | `TRUST_PROXY` | `true` | read the client IP from `x-forwarded-for` |
@@ -61,8 +62,11 @@ environments without a rebuild.
 | `RATE_MAX_LOGINS` | `20` | sign-in attempts per minute per IP |
 | `LOG_LEVEL` | `info` | `debug` \| `info` \| `warn` \| `error` |
 
-Passwords are stored with scrypt (N=16384, r=8, p=1). Six failed attempts lock
-an account for ten minutes. Session tokens are opaque, stored as SHA-256 digests
+Passwords are stored with scrypt (N=16384, r=8, p=1). Only the bootstrap
+administrator is hashed during start-up; the other seeded accounts are filled in
+by a background trickle and provisioned on demand at first sign-in, so a cold
+start on a small instance is not held up by 62 deliberately slow hashes. Six
+failed attempts lock an account for ten minutes. Session tokens are opaque, stored as SHA-256 digests
 so a database dump cannot be replayed, and revocable from the server console.
 
 ## 4. Free hosting that actually works

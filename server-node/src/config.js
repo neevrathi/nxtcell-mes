@@ -38,6 +38,9 @@ const config = {
   sessionTtlHours: int(process.env.SESSION_TTL_HOURS, 12),
   bootstrapAdminUser: process.env.BOOTSTRAP_ADMIN || 'USR-001',
   bootstrapPassword: process.env.BOOTSTRAP_PASSWORD || 'Nxtcell@2026',
+  // Break-glass: reset the bootstrap administrator's password from
+  // BOOTSTRAP_PASSWORD at start-up. Set it, restart once, then unset it.
+  resetAdminPassword: bool(process.env.RESET_ADMIN_PASSWORD, false),
   demoPassword: process.env.DEMO_PASSWORD || 'Nxtcell@2026',
   allowDemoLogin: bool(process.env.ALLOW_DEMO_LOGIN, true),
   trustProxy: bool(process.env.TRUST_PROXY, true),

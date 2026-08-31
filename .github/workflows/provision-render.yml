@@ -30,6 +30,10 @@ on:
         description: Show one-click role chips on the sign-in screen
         type: boolean
         default: false
+      reset_admin_password:
+        description: Reset USR-001's password from the BOOTSTRAP_PASSWORD secret
+        type: boolean
+        default: false
 
 jobs:
   provision:
@@ -49,6 +53,7 @@ jobs:
           REGION: ${{ inputs.region }}
           WANT_DB: ${{ inputs.database }}
           DEMO: ${{ inputs.demo_logins }}
+          RESET_ADMIN: ${{ inputs.reset_admin_password }}
           REPO_URL: https://github.com/${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
           BOOTSTRAP_PASSWORD: ${{ secrets.BOOTSTRAP_PASSWORD }}

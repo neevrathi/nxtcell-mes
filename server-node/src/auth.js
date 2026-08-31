@@ -48,7 +48,24 @@ const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex'
  * account reached before its turn is provisioned on demand at first sign-in
  * (see checkPassword). The end state is identical either way.
  */
+/**
+ * Break-glass recovery. If RESET_ADMIN_PASSWORD is set, the bootstrap
+ * administrator's password is reset from BOOTSTRAP_PASSWORD at start-up and
+ * any lockout is cleared — the way back in when nobody knows the password and
+ * there is no other administrator to ask. It is loud in the log on purpose.
+ */
+async function maybeResetAdmin() {
+  if (!config.resetAdminPassword) return false;
+  const id = config.bootstrapAdminUser;
+  await setPassword(id, config.bootstrapPassword, false);
+  await db.run('UPDATE mes_credentials SET disabled=0, failed=0, locked_until=0 WHERE user_id=?', [id]);
+  await revokeUserSessions(id);
+  log.warn('bootstrap administrator password reset from the environment', { user: id });
+  return true;
+}
+
 async function ensureAccounts(users) {
+  await maybeResetAdmin();
   const rows = await db.query('SELECT user_id FROM mes_credentials', []);
   const have = new Set(rows.map((r) => r.user_id));
   const missing = users.filter((u) => !have.has(u.id));
@@ -212,7 +229,7 @@ async function resolveApiKey(raw) {
 
 module.exports = {
   hashPassword, verifyPassword, sha256,
-  ensureAccounts, provision, credential, setPassword, setDisabled, checkPassword,
+  ensureAccounts, maybeResetAdmin, provision, credential, setPassword, setDisabled, checkPassword,
   createSession, resolveSession, touchSession, revokeSession, revokeUserSessions,
   revokeAllSessions, listSessions, pruneSessions,
   createApiKey, resolveApiKey,
