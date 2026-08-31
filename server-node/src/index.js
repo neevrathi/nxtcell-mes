@@ -16,6 +16,10 @@ const hub = require('./hub');
 const auth = require('./auth');
 const { Router, json, fail, serveStatic, cors, CSP, SECURITY_HEADERS } = require('./http');
 
+// Start-up state, shared by reference so the request handler and the health
+// route observe the same object (rebinding module.exports would give them two).
+const state = { ready: false, bootPhase: 'starting', bootError: null, startedAt: Date.now() };
+
 const router = new Router();
 require('./routes/api').register(router);
 require('./routes/admin').register(router);
@@ -27,6 +31,15 @@ async function handle(req, res) {
   const pathname = url.split('?')[0];
 
   if (cors(req, res)) return;
+
+  // While the world is still being built, only the health probe and the static
+  // shell are answerable.
+  if (!state.ready && pathname !== '/api/health') {
+    if (pathname.startsWith('/api/') || pathname === '/ws') {
+      res.setHeader('retry-after', '10');
+      return fail(res, 503, 'STARTING', `The server is still starting (${state.bootPhase}). Try again in a few seconds.`);
+    }
+  }
 
   try {
     const match = router.match(req.method, pathname);
@@ -53,23 +66,48 @@ async function handle(req, res) {
   }
 }
 
+/**
+ * Start-up order matters on a small instance. Building the reference plant and
+ * provisioning 62 scrypt credentials takes a second on a laptop and minutes on
+ * a shared 0.1-CPU host, so the port is bound first and the heavy work happens
+ * behind it. Until it finishes, /api/health answers 200 with ready:false and
+ * every other endpoint answers 503 with a Retry-After — which is honest, and
+ * keeps a platform health check from killing the instance mid-boot.
+ */
 async function main() {
   log.info('starting Nxtcell MES server', { node: process.version, env: config.env, driver: config.driver });
   if (config.ephemeralSecret) log.warn('SESSION_SECRET not set — sessions will not survive a restart');
 
-  await db.init();
-  await store.boot();
-  await auth.ensureAccounts(store.Store.world.MES.db.all('users'));
-  await auth.pruneSessions();
-
   const server = http.createServer(handle);
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 70000;
-  hub.attach(server);
 
-  server.listen(config.port, config.host, () => {
-    log.info('listening', { url: `http://${config.host}:${config.port}`, publicDir: config.publicDir });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(config.port, config.host, () => {
+      log.info('listening', { url: `http://${config.host}:${config.port}`, publicDir: config.publicDir });
+      resolve();
+    });
   });
+
+  try {
+    state.bootPhase = 'database';
+    await db.init();
+    state.bootPhase = 'world';
+    await store.boot();
+    hub.attach(server);
+    state.bootPhase = 'credentials';
+    await auth.ensureAccounts(store.Store.world.MES.db.all('users'));
+    await auth.pruneSessions();
+    state.bootPhase = 'ready';
+    state.ready = true;
+    log.info('ready', { seq: store.Store.seq, rows: store.Store.world.MES.db.totalRows() });
+  } catch (e) {
+    state.bootPhase = 'failed';
+    state.bootError = e.message;
+    log.error('start-up failed', { err: e.message, stack: (e.stack || '').split('\n').slice(0, 3).join(' | ') });
+    // Stay up so the failure is visible on /api/health rather than a crash loop.
+  }
 
   // Housekeeping: expire dead sessions once an hour.
   setInterval(() => { auth.pruneSessions().catch(() => {}); }, 3600000).unref();
@@ -88,4 +126,4 @@ if (require.main === module) {
   main().catch((e) => { log.error('boot failed', { err: e.message, stack: e.stack }); process.exit(1); });
 }
 
-module.exports = { handle, router, main };
+module.exports = { handle, router, main, state };

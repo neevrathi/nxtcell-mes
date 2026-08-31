@@ -53,12 +53,19 @@ function findUser(identifier) {
 function register(router) {
   /* ------------------------------------------------------------- health -- */
   router.get('/api/health', async (req, res) => {
+    // Answers 200 from the moment the port is bound, so a platform health
+    // check never kills the instance while the reference plant is building.
+    const state = require('../index').state;
+    const ready = !!state.ready && !!Store.world;
     json(res, 200, {
-      status: 'ok',
-      version: Store.world.MES.db.version,
+      status: ready ? 'ok' : (state.bootError ? 'error' : 'starting'),
+      ready,
+      phase: state.bootPhase,
+      error: state.bootError || undefined,
+      version: ready ? Store.world.MES.db.version : undefined,
       uptimeSec: Math.round(process.uptime()),
       seq: Store.seq,
-      rows: Store.world.MES.db.totalRows(),
+      rows: ready ? Store.world.MES.db.totalRows() : 0,
       connections: hub.clients.size,
       driver: require('../db').kind,
       serverTime: Date.now()
