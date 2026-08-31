@@ -96,7 +96,11 @@ if (WANT_DB) {
     if (!ready) console.log('database did not report available in time — continuing anyway');
 
     const conn = await api('GET', `/postgres/${db.id}/connection-info`);
-    databaseUrl = conn.externalConnectionString || conn.internalConnectionString || '';
+    // The service runs inside Render, so the internal address is the right
+    // one: it stays on the private network, needs no TLS handshake, and is
+    // not subject to the external connection limits that were dropping us.
+    databaseUrl = conn.internalConnectionString || conn.externalConnectionString || '';
+    console.log(`  using the ${conn.internalConnectionString ? 'internal' : 'external'} connection string`);
     dbLabel = databaseUrl ? `Render PostgreSQL \`${dbName}\`` : 'created, but no connection string was returned';
     console.log(databaseUrl ? 'database ready' : 'WARNING: no connection string returned');
   } catch (e) {

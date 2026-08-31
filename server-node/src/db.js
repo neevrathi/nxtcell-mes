@@ -17,14 +17,26 @@ let impl = null;
 /* ------------------------------------------------------------ postgres -- */
 function pgAdapter() {
   const { Pool } = require('pg');
-  const needsSsl = !/localhost|127\.0\.0\.1/.test(config.databaseUrl);
+  // TLS is for connections that leave the private network. A hostname with no
+  // dot (Render's internal address) or an explicit localhost is inside it, and
+  // forcing TLS there is what produces "Connection terminated unexpectedly".
+  let host = '';
+  try { host = new URL(config.databaseUrl).hostname; } catch (e) { host = ''; }
+  const internal = !host || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(host) || !host.includes('.') || host.endsWith('.internal');
+  const sslmode = /[?&]sslmode=([^&]+)/.exec(config.databaseUrl);
+  const needsSsl = sslmode ? sslmode[1] !== 'disable' : !internal;
+  log.info('postgres target', { host: host || '(socket)', ssl: needsSsl });
+
   const pool = new Pool({
     connectionString: config.databaseUrl,
     max: 8,
     idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 15000,
+    keepAlive: true,
     ssl: needsSsl ? { rejectUnauthorized: false } : false
   });
-  pool.on('error', (e) => log.error('pg pool error', { err: e.message }));
+  // An idle-client error must not take the process down; the pool replaces it.
+  pool.on('error', (e) => log.warn('pg idle client error', { err: e.message }));
 
   function conv(sql) {
     let i = 0;
@@ -195,6 +207,17 @@ const SCHEMA = (d) => [
 /* ----------------------------------------------------------------- api -- */
 async function init() {
   impl = config.driver === 'postgres' ? pgAdapter() : sqliteAdapter();
+  // A managed database can still be waking when the service starts.
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    try { await impl.query('SELECT 1', []); lastErr = null; break; }
+    catch (e) {
+      lastErr = e;
+      log.warn('database not reachable yet', { attempt, err: e.message });
+      await new Promise((r) => setTimeout(r, attempt * 2500));
+    }
+  }
+  if (lastErr) throw lastErr;
   for (const stmt of SCHEMA(impl.ddl)) await impl.exec(stmt);
   log.info('database ready', { driver: impl.kind, target: impl.kind === 'sqlite' ? config.sqlitePath : 'DATABASE_URL' });
   return impl;
