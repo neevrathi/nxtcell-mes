@@ -12,7 +12,8 @@ const NAME = process.env.SERVICE_NAME || 'nxtcell-mes';
 const REGION = process.env.REGION || 'singapore';
 const WANT_DB = String(process.env.WANT_DB) === 'true';
 const DEMO = String(process.env.DEMO) === 'true';
-const RESET_ADMIN = String(process.env.RESET_ADMIN) === 'true';
+const RESET = ['admin', 'all'].includes(String(process.env.RESET_ADMIN)) ? String(process.env.RESET_ADMIN) : 'none';
+const ADMIN_USER = process.env.ADMIN_USER || 'USR-002';
 const REPO = process.env.REPO_URL;
 const BRANCH = process.env.BRANCH || 'main';
 const API = 'https://api.render.com/v1';
@@ -118,13 +119,14 @@ const envVars = [
   { key: 'NODE_ENV', value: 'production' },
   { key: 'NODE_VERSION', value: '22.11.0' },
   { key: 'SESSION_SECRET', value: crypto.randomBytes(32).toString('hex') },
+  { key: 'BOOTSTRAP_ADMIN', value: ADMIN_USER },
   { key: 'BOOTSTRAP_PASSWORD', value: process.env.BOOTSTRAP_PASSWORD || crypto.randomBytes(9).toString('base64url') + 'Aa1' },
-  { key: 'DEMO_PASSWORD', value: crypto.randomBytes(9).toString('base64url') + 'Aa1' },
+  { key: 'DEMO_PASSWORD', value: process.env.DEMO_PASSWORD || crypto.randomBytes(9).toString('base64url') + 'Aa1' },
   { key: 'ALLOW_DEMO_LOGIN', value: DEMO ? 'true' : 'false' },
   { key: 'WORLD_SEED', value: '20260827' },
   { key: 'TRUST_PROXY', value: 'true' },
   { key: 'LOG_LEVEL', value: 'info' },
-  { key: 'RESET_ADMIN_PASSWORD', value: RESET_ADMIN ? 'true' : 'false' }
+  { key: 'RESET_ADMIN_PASSWORD', value: RESET }
 ];
 if (databaseUrl) envVars.push({ key: 'DATABASE_URL', value: databaseUrl });
 
@@ -162,11 +164,13 @@ if (!service) {
   const keep = new Map(existing.map((r) => [r.envVar.key, r.envVar.value]));
   // Keep the values that must stay stable across deploys — unless we have
   // been asked to reset the administrator, in which case the secret wins.
-  const stable = RESET_ADMIN ? ['SESSION_SECRET', 'DEMO_PASSWORD'] : ['SESSION_SECRET', 'BOOTSTRAP_PASSWORD', 'DEMO_PASSWORD'];
+  const stable = RESET === 'all' ? ['SESSION_SECRET']
+    : RESET === 'admin' ? ['SESSION_SECRET', 'DEMO_PASSWORD']
+    : ['SESSION_SECRET', 'BOOTSTRAP_PASSWORD', 'DEMO_PASSWORD'];
   for (const v of envVars) {
     if (stable.includes(v.key) && keep.has(v.key)) v.value = keep.get(v.key);
   }
-  if (RESET_ADMIN) console.log('resetting the bootstrap administrator password from the repository secret');
+  if (RESET !== 'none') console.log(`password reset requested: ${RESET}`);
   await api('PUT', `/services/${service.id}/env-vars`, envVars);
 }
 
@@ -247,10 +251,10 @@ if (pw) {
   const login = await get('/api/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ userId: 'USR-001', password: pw })
+    body: JSON.stringify({ userId: ADMIN_USER, password: pw })
   });
   token = login.json && login.json.token;
-  record('sign in as USR-001', login.status === 200 && !!token,
+  record(`sign in as ${ADMIN_USER}`, login.status === 200 && !!token,
     login.status === 200 ? (login.json.user.name + ' · ' + login.json.user.roles.join(', ')) : 'HTTP ' + login.status);
 } else {
   console.log('  (no BOOTSTRAP_PASSWORD secret — skipping the sign-in check)');
@@ -284,7 +288,7 @@ out('health', `ready · ${health.rows.toLocaleString()} records · ${health.driv
 console.log('\n=========================================================');
 console.log(` Nxtcell MES is live`);
 console.log(` URL       ${url}`);
-console.log(` Sign in   USR-001`);
+console.log(` Sign in   ${ADMIN_USER}`);
 console.log(` Password  the BOOTSTRAP_PASSWORD repository secret`);
 console.log(` Database  ${dbLabel}`);
 console.log(` Checks    ${checks.length - failed.length}/${checks.length} passed`);

@@ -49,23 +49,35 @@ const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex'
  * (see checkPassword). The end state is identical either way.
  */
 /**
- * Break-glass recovery. If RESET_ADMIN_PASSWORD is set, the bootstrap
- * administrator's password is reset from BOOTSTRAP_PASSWORD at start-up and
- * any lockout is cleared — the way back in when nobody knows the password and
- * there is no other administrator to ask. It is loud in the log on purpose.
+ * Break-glass recovery, driven by RESET_ADMIN_PASSWORD.
+ *   'admin' — reset the bootstrap administrator from BOOTSTRAP_PASSWORD,
+ *             clear any lockout, revoke their sessions. The way back in when
+ *             nobody knows the password and there is no second administrator.
+ *   'all'   — additionally discard every other seeded account's credential so
+ *             they are re-provisioned from DEMO_PASSWORD. Passwords only:
+ *             production data, the journal and configuration are untouched.
+ * Loud in the log on purpose, and off unless explicitly asked for.
  */
-async function maybeResetAdmin() {
-  if (!config.resetAdminPassword) return false;
+async function maybeResetPasswords() {
+  const mode = config.resetPasswords;
+  if (mode === 'none') return false;
+
+  if (mode === 'all') {
+    await db.run('DELETE FROM mes_credentials WHERE user_id <> ?', [config.bootstrapAdminUser]);
+    await db.run('UPDATE mes_sessions SET revoked=1 WHERE revoked=0', []);
+    log.warn('every non-administrator credential was cleared and will be reissued from DEMO_PASSWORD');
+  }
+
   const id = config.bootstrapAdminUser;
   await setPassword(id, config.bootstrapPassword, false);
   await db.run('UPDATE mes_credentials SET disabled=0, failed=0, locked_until=0 WHERE user_id=?', [id]);
   await revokeUserSessions(id);
-  log.warn('bootstrap administrator password reset from the environment', { user: id });
+  log.warn('bootstrap administrator password reset from the environment', { user: id, mode });
   return true;
 }
 
 async function ensureAccounts(users) {
-  await maybeResetAdmin();
+  await maybeResetPasswords();
   const rows = await db.query('SELECT user_id FROM mes_credentials', []);
   const have = new Set(rows.map((r) => r.user_id));
   const missing = users.filter((u) => !have.has(u.id));
@@ -229,7 +241,7 @@ async function resolveApiKey(raw) {
 
 module.exports = {
   hashPassword, verifyPassword, sha256,
-  ensureAccounts, maybeResetAdmin, provision, credential, setPassword, setDisabled, checkPassword,
+  ensureAccounts, maybeResetPasswords, provision, credential, setPassword, setDisabled, checkPassword,
   createSession, resolveSession, touchSession, revokeSession, revokeUserSessions,
   revokeAllSessions, listSessions, pruneSessions,
   createApiKey, resolveApiKey,

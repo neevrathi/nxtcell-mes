@@ -30,10 +30,14 @@ on:
         description: Show one-click role chips on the sign-in screen
         type: boolean
         default: false
-      reset_admin_password:
-        description: Reset USR-001's password from the BOOTSTRAP_PASSWORD secret
-        type: boolean
-        default: false
+      admin_user:
+        description: Which seeded user holds the bootstrap password
+        default: USR-002
+      reset_passwords:
+        description: Reset passwords at start-up
+        type: choice
+        options: [none, admin, all]
+        default: none
 
 jobs:
   provision:
@@ -53,10 +57,12 @@ jobs:
           REGION: ${{ inputs.region }}
           WANT_DB: ${{ inputs.database }}
           DEMO: ${{ inputs.demo_logins }}
-          RESET_ADMIN: ${{ inputs.reset_admin_password }}
+          RESET_ADMIN: ${{ inputs.reset_passwords }}
+          ADMIN_USER: ${{ inputs.admin_user }}
           REPO_URL: https://github.com/${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
           BOOTSTRAP_PASSWORD: ${{ secrets.BOOTSTRAP_PASSWORD }}
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
         run: |
           set -o pipefail
           node .github/scripts/render-deploy.mjs 2>&1 | tee /tmp/deploy.log
