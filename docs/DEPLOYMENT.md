@@ -15,6 +15,27 @@ There is nothing else to run — no queue, no cache, no worker.
 
 ---
 
+## 0. The current deployment
+
+| | |
+| --- | --- |
+| URL | <https://nxtcell-mes.onrender.com> |
+| Host | Render web service `nxtcell-mes`, Singapore, free plan |
+| Database | Render PostgreSQL `nxtcell-mes-db`, reached over the private network |
+| Administrator | `USR-002` (Neev Rathi, System Administrator) |
+| Passwords | the `BOOTSTRAP_PASSWORD` and `DEMO_PASSWORD` repository secrets |
+| Demo role chips | off — switch them on in the server console under Modules |
+| Deploy | GitHub Actions → **Provision Render** (`workflow_dispatch`) |
+
+The free instance sleeps after 15 minutes idle and takes roughly a minute to
+wake; the world then rebuilds in about nine seconds. Nothing is lost — state is
+`{epoch, seed}` plus the command journal, both in PostgreSQL.
+
+Render's free database is time-limited. When it lapses, create a free
+PostgreSQL at [neon.tech](https://neon.tech) and change `DATABASE_URL` in the
+Render dashboard; nothing else needs to change. Take a backup from the server
+console first — it is a few kilobytes and restores the state exactly.
+
 ## 1. Requirements
 
 * **Node 22.5 or newer** — the SQLite driver is built in from 22.5.

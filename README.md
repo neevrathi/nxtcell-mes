@@ -10,6 +10,14 @@ genealogy, materials and warehouse, quality (AQL, SPC, NCR, CAPA), maintenance,
 OEE and analytics — with role-based access, an immutable audit trail,
 electronic signatures, and **real multi-user concurrency**.
 
+**Live:** <https://nxtcell-mes.onrender.com> — sign in as `USR-002`. The
+password is the `BOOTSTRAP_PASSWORD` repository secret; every seeded account
+is manageable from **Administration → Server console → Accounts**.
+
+> The instance runs on Render's free tier, so it sleeps after 15 minutes of
+> inactivity and takes about a minute to wake. State lives in PostgreSQL and
+> survives sleeping, restarts and redeploys.
+
 ---
 
 ## What is in the box
