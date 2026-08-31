@@ -104,7 +104,7 @@ function register(router) {
     if (!u) return fail(res, 401, 'BAD_CREDENTIALS', 'That user id, email or employee number was not recognised.');
     if (u.active === false) return fail(res, 403, 'USER_INACTIVE', 'This account is deactivated.');
 
-    const check = await auth.checkPassword(u.id, body.password || '');
+    const check = await auth.checkPassword(u.id, body.password || '', u);
     if (!check.ok) {
       log.warn('login failed', { user: u.id, ip, reason: check.reason });
       if (check.reason === 'LOCKED') return fail(res, 423, 'LOCKED', 'Account locked after repeated failures. Try again in 10 minutes.', { until: check.until });

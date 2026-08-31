@@ -196,30 +196,94 @@ if (status !== 'live') {
 }
 
 /* -------------------------------------------------------------- verify --- */
-console.log(`live at ${url} — waiting for the health check …`);
-let health = 'unreachable';
-for (let i = 0; i < 30; i++) {
+console.log(`live at ${url} — verifying …`);
+
+async function get(path, opts) {
+  const res = await fetch(url + path, { signal: AbortSignal.timeout(30000), ...(opts || {}) });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  return { status: res.status, json, text };
+}
+
+// A free instance can be cold, and the world takes a moment to build.
+let health = null;
+for (let i = 0; i < 60; i++) {
   try {
-    const res = await fetch(url + '/api/health', { signal: AbortSignal.timeout(20000) });
-    if (res.ok) {
-      const h = await res.json();
-      health = `ok · ${h.rows.toLocaleString()} records · ${h.driver} · v${h.version}`;
-      console.log('health:', JSON.stringify(h));
+    const r = await get('/api/health');
+    health = r.json;
+    if (health && health.ready) break;
+    if (health && health.status === 'error') {
+      console.error(`start-up failed on the server: ${health.error} (phase ${health.phase})`);
       break;
     }
-  } catch { /* the free instance may still be waking */ }
-  await sleep(8000);
+    if (i === 0 || i % 5 === 0) console.log(`  waiting … ${health ? health.phase : 'no answer yet'}`);
+  } catch { if (i % 5 === 0) console.log('  waiting … instance still waking'); }
+  await sleep(6000);
 }
-out('health', health);
+
+if (!health || !health.ready) {
+  out('health', health ? `${health.status} · ${health.phase}${health.error ? ' · ' + health.error : ''}` : 'unreachable');
+  console.error('\nThe service did not become ready.');
+  process.exit(1);
+}
+console.log(`  health ok · ${health.rows.toLocaleString()} records · ${health.driver} · v${health.version}`);
+
+/* A real end-to-end check, not just a ping: sign in, pull the bootstrap the
+   browser would pull, and confirm the client bundle is being served. */
+const checks = [];
+function record(name, ok, detail) {
+  checks.push({ name, ok, detail });
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+}
+
+const pw = process.env.BOOTSTRAP_PASSWORD || '';
+let token = null;
+if (pw) {
+  const login = await get('/api/auth/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ userId: 'USR-001', password: pw })
+  });
+  token = login.json && login.json.token;
+  record('sign in as USR-001', login.status === 200 && !!token,
+    login.status === 200 ? (login.json.user.name + ' · ' + login.json.user.roles.join(', ')) : 'HTTP ' + login.status);
+} else {
+  console.log('  (no BOOTSTRAP_PASSWORD secret — skipping the sign-in check)');
+}
+
+if (token) {
+  const boot = await get('/api/bootstrap', { headers: { authorization: 'Bearer ' + token } });
+  const b = boot.json || {};
+  record('bootstrap the replica', boot.status === 200 && !!b.epoch && Array.isArray(b.journal),
+    boot.status === 200 ? `seq ${b.seq} · ${b.journal.length} journalled commands · state ${b.stateHash}` : 'HTTP ' + boot.status);
+
+  const stats = await get('/api/stats', { headers: { authorization: 'Bearer ' + token } });
+  const st = stats.json || {};
+  record('server statistics', stats.status === 200 && st.rows > 50000,
+    stats.status === 200 ? `${st.rows.toLocaleString()} records · ${st.memoryMB} MB · built in ${st.buildMs} ms` : 'HTTP ' + stats.status);
+}
+
+const shell = await get('/');
+record('client shell served', shell.status === 200 && /id="app"/.test(shell.text), 'HTTP ' + shell.status);
+
+const cfg = await get('/api/config');
+record('public configuration', cfg.status === 200 && !!(cfg.json && cfg.json.config.branding),
+  cfg.status === 200 ? cfg.json.config.branding.appName + ' · demo sign-in ' + (cfg.json.allowDemoLogin ? 'on' : 'off') : 'HTTP ' + cfg.status);
+
+const manifest = await get('/manifest.webmanifest');
+record('installable app manifest', manifest.status === 200 && !!(manifest.json && manifest.json.name));
+
+const failed = checks.filter((c) => !c.ok);
+out('health', `ready · ${health.rows.toLocaleString()} records · ${health.driver}` + (failed.length ? ` · ${failed.length} check(s) failed` : ' · all checks passed'));
 
 console.log('\n=========================================================');
 console.log(` Nxtcell MES is live`);
 console.log(` URL       ${url}`);
 console.log(` Sign in   USR-001`);
-console.log(` Password  set in the BOOTSTRAP_PASSWORD environment variable`);
+console.log(` Password  the BOOTSTRAP_PASSWORD repository secret`);
 console.log(` Database  ${dbLabel}`);
+console.log(` Checks    ${checks.length - failed.length}/${checks.length} passed`);
 console.log('=========================================================\n');
-if (health === 'unreachable') {
-  console.error('The service deployed but did not answer the health check in time.');
-  process.exit(1);
-}
+
+if (failed.length) process.exit(1);

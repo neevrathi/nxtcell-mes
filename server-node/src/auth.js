@@ -38,23 +38,50 @@ function verifyPassword(pw, stored) {
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 /* ------------------------------------------------------------- accounts -- */
-/** Ensure every seeded user has a credential row. Runs once at boot. */
+/**
+ * Provision credentials for the seeded users.
+ *
+ * scrypt is deliberately expensive, so hashing every seeded account up front
+ * costs seconds on a laptop and minutes on a shared 0.1-CPU host — long enough
+ * to make a cold start look broken. Only the bootstrap administrator is hashed
+ * synchronously; the rest are filled in by a background trickle, and any
+ * account reached before its turn is provisioned on demand at first sign-in
+ * (see checkPassword). The end state is identical either way.
+ */
 async function ensureAccounts(users) {
   const rows = await db.query('SELECT user_id FROM mes_credentials', []);
   const have = new Set(rows.map((r) => r.user_id));
-  const now = Date.now();
-  let created = 0;
-  for (const u of users) {
-    if (have.has(u.id)) continue;
-    const pw = u.id === config.bootstrapAdminUser ? config.bootstrapPassword : config.demoPassword;
-    await db.run(
-      'INSERT INTO mes_credentials (user_id, pwd_hash, must_change, disabled, failed, locked_until, last_login, updated_at) VALUES (?,?,?,?,?,?,?,?)',
-      [u.id, hashPassword(pw), 0, u.active === false ? 1 : 0, 0, 0, 0, now]
-    );
-    created++;
+  const missing = users.filter((u) => !have.has(u.id));
+  if (!missing.length) return 0;
+
+  const admin = missing.find((u) => u.id === config.bootstrapAdminUser);
+  if (admin) await provision(admin, config.bootstrapPassword);
+
+  const rest = missing.filter((u) => u.id !== config.bootstrapAdminUser);
+  if (rest.length) {
+    log.info('credentials pending', { immediate: admin ? 1 : 0, background: rest.length });
+    setTimeout(async () => {
+      let n = 0;
+      for (const u of rest) {
+        try {
+          const existing = await credential(u.id);
+          if (existing) continue;
+          await provision(u, config.demoPassword);
+          n++;
+          await new Promise((r) => setImmediate(r));   // stay yielding to requests
+        } catch (e) { log.warn('background provisioning failed', { user: u.id, err: e.message }); }
+      }
+      log.info('credentials provisioned', { created: n });
+    }, 50).unref();
   }
-  if (created) log.info('credentials provisioned', { created });
-  return created;
+  return missing.length;
+}
+
+async function provision(user, password) {
+  await db.run(
+    'INSERT INTO mes_credentials (user_id, pwd_hash, must_change, disabled, failed, locked_until, last_login, updated_at) VALUES (?,?,?,?,?,?,?,?)',
+    [user.id, hashPassword(password), 0, user.active === false ? 1 : 0, 0, 0, 0, Date.now()]
+  );
 }
 
 async function credential(userId) {
@@ -84,8 +111,18 @@ async function setDisabled(userId, disabled) {
  * Failed attempts lock the account for ten minutes — the same policy the
  * FastAPI reference server enforces.
  */
-async function checkPassword(userId, pw) {
-  const c = await credential(userId);
+async function checkPassword(userId, pw, user) {
+  let c = await credential(userId);
+
+  // Not provisioned yet (see ensureAccounts): accept the configured seed
+  // password once, then store a real hash so every later check is normal.
+  if (!c && user) {
+    const seed = userId === config.bootstrapAdminUser ? config.bootstrapPassword : config.demoPassword;
+    if (!seed || String(pw) !== seed) return { ok: false, reason: 'BAD_CREDENTIALS' };
+    await provision(user, seed);
+    c = await credential(userId);
+    if (!c) return { ok: false, reason: 'NO_ACCOUNT' };
+  }
   if (!c) return { ok: false, reason: 'NO_ACCOUNT' };
   if (c.disabled) return { ok: false, reason: 'DISABLED' };
   const now = Date.now();
@@ -175,7 +212,7 @@ async function resolveApiKey(raw) {
 
 module.exports = {
   hashPassword, verifyPassword, sha256,
-  ensureAccounts, credential, setPassword, setDisabled, checkPassword,
+  ensureAccounts, provision, credential, setPassword, setDisabled, checkPassword,
   createSession, resolveSession, touchSession, revokeSession, revokeUserSessions,
   revokeAllSessions, listSessions, pruneSessions,
   createApiKey, resolveApiKey,
