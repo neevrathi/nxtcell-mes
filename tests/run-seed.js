@@ -1,0 +1,10 @@
+const { makeSandbox, load, manifest } = require('./harness');
+const ctx = makeSandbox();
+const t0 = Date.now();
+load(ctx, manifest.js.filter((f) => !f.startsWith('app/src/ui')));
+const MES = ctx.MES;
+const epoch = Date.now();
+MES.seed.build(epoch, 20260827);
+const stats = MES.db.stats().filter(s => s.rows > 0);
+console.log('build ms:', MES.seed.buildMs, ' total rows:', MES.db.totalRows());
+console.log(stats.map(s => `${s.collection}=${s.rows}`).join('  '));

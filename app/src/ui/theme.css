@@ -1,0 +1,193 @@
+/* ==========================================================================
+   Nxtcell MES — design tokens
+   Light palette is the base; dark is redefined for both the OS preference and
+   an explicit [data-theme] choice so the in-app toggle wins either way.
+   ========================================================================== */
+:root {
+  /* System font stack — no external request, so the app renders identically on
+     an air-gapped plant network and inside the installed offline shell. */
+  --font-sans: 'Inter', 'Inter var', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text',
+               'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo,
+               'Cascadia Mono', 'Roboto Mono', Consolas, monospace;
+
+  --bg:            #f4f6f9;
+  --bg-elev:       #ffffff;
+  --bg-elev-2:     #ffffff;
+  --bg-sunken:     #eceff4;
+  --bg-hover:      #f0f3f7;
+  --bg-active:     #e6ebf2;
+  --bg-nav:        #0f172a;
+  --bg-nav-hover:  #1e293b;
+  --bg-nav-active: #1d4ed8;
+
+  --fg:            #0f172a;
+  --fg-muted:      #52627a;
+  --fg-subtle:     #7c8ba1;
+  --fg-inverse:    #f8fafc;
+  --fg-nav:        #cbd5e1;
+  --fg-nav-muted:  #7e8ca3;
+
+  --border:        #dde3ec;
+  --border-strong: #c3ccda;
+  --border-nav:    #1e293b;
+
+  --accent:        #1d4ed8;
+  --accent-hover:  #1e40af;
+  --accent-soft:   #e3ecfd;
+  --accent-fg:     #ffffff;
+
+  --ok:            #0e8a4f;
+  --ok-soft:       #dcf5e7;
+  --warn:          #b26a00;
+  --warn-soft:     #fdf0da;
+  --danger:        #c02626;
+  --danger-soft:   #fce4e4;
+  --info:          #0b6bab;
+  --info-soft:     #ddeefb;
+  --violet:        #6d3fd1;
+  --violet-soft:   #ece2fd;
+  --neutral-soft:  #eceff4;
+
+  --chart-1:#3b6fd4; --chart-2:#12a394; --chart-3:#d98324; --chart-4:#a24bd0;
+  --chart-5:#d64c6a; --chart-6:#5b8c1e; --chart-7:#0f8dbd; --chart-8:#8a6a3f;
+
+  --grid-line:  #e6eaf0;
+  --shadow-sm: 0 1px 2px rgba(15,23,42,.06), 0 1px 1px rgba(15,23,42,.04);
+  --shadow-md: 0 4px 14px rgba(15,23,42,.09), 0 1px 3px rgba(15,23,42,.05);
+  --shadow-lg: 0 18px 48px rgba(15,23,42,.18), 0 4px 12px rgba(15,23,42,.08);
+
+  --r-sm: 4px; --r: 7px; --r-lg: 11px; --r-xl: 16px;
+  --sidebar-w: 236px;
+  --topbar-h: 52px;
+  --tick: 150ms cubic-bezier(.4,0,.2,1);
+}
+
+:root:not([data-theme="light"]) { color-scheme: light; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg:            #0b1017;
+    --bg-elev:       #131a24;
+    --bg-elev-2:     #18212d;
+    --bg-sunken:     #0e141d;
+    --bg-hover:      #1b2531;
+    --bg-active:     #223040;
+    --bg-nav:        #090d13;
+    --bg-nav-hover:  #18212d;
+    --bg-nav-active: #1e50c8;
+
+    --fg:            #e8eef6;
+    --fg-muted:      #97a6ba;
+    --fg-subtle:     #6c7c92;
+    --fg-inverse:    #0b1017;
+    --fg-nav:        #b7c4d4;
+    --fg-nav-muted:  #66748a;
+
+    --border:        #202b39;
+    --border-strong: #2e3d4f;
+    --border-nav:    #161e29;
+
+    --accent:        #4c86f5;
+    --accent-hover:  #6d9df8;
+    --accent-soft:   #16294a;
+    --accent-fg:     #ffffff;
+
+    --ok:            #35c47c;
+    --ok-soft:       #102b1e;
+    --warn:          #e5a33d;
+    --warn-soft:     #33240c;
+    --danger:        #f2686b;
+    --danger-soft:   #391618;
+    --info:          #4cb0ea;
+    --info-soft:     #0e2436;
+    --violet:        #a583f5;
+    --violet-soft:   #241a3d;
+    --neutral-soft:  #1b2531;
+
+    --chart-1:#5b90f0; --chart-2:#2bc0ad; --chart-3:#eba548; --chart-4:#b478ee;
+    --chart-5:#f0748e; --chart-6:#8dc63f; --chart-7:#41b6e0; --chart-8:#c79a6a;
+
+    --grid-line:  #1d2734;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.4);
+    --shadow-md: 0 6px 18px rgba(0,0,0,.45);
+    --shadow-lg: 0 24px 60px rgba(0,0,0,.6);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:            #0b1017;
+  --bg-elev:       #131a24;
+  --bg-elev-2:     #18212d;
+  --bg-sunken:     #0e141d;
+  --bg-hover:      #1b2531;
+  --bg-active:     #223040;
+  --bg-nav:        #090d13;
+  --bg-nav-hover:  #18212d;
+  --bg-nav-active: #1e50c8;
+
+  --fg:            #e8eef6;
+  --fg-muted:      #97a6ba;
+  --fg-subtle:     #6c7c92;
+  --fg-inverse:    #0b1017;
+  --fg-nav:        #b7c4d4;
+  --fg-nav-muted:  #66748a;
+
+  --border:        #202b39;
+  --border-strong: #2e3d4f;
+  --border-nav:    #161e29;
+
+  --accent:        #4c86f5;
+  --accent-hover:  #6d9df8;
+  --accent-soft:   #16294a;
+  --accent-fg:     #ffffff;
+
+  --ok:            #35c47c;
+  --ok-soft:       #102b1e;
+  --warn:          #e5a33d;
+  --warn-soft:     #33240c;
+  --danger:        #f2686b;
+  --danger-soft:   #391618;
+  --info:          #4cb0ea;
+  --info-soft:     #0e2436;
+  --violet:        #a583f5;
+  --violet-soft:   #241a3d;
+  --neutral-soft:  #1b2531;
+
+  --chart-1:#5b90f0; --chart-2:#2bc0ad; --chart-3:#eba548; --chart-4:#b478ee;
+  --chart-5:#f0748e; --chart-6:#8dc63f; --chart-7:#41b6e0; --chart-8:#c79a6a;
+
+  --grid-line:  #1d2734;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.4);
+  --shadow-md: 0 6px 18px rgba(0,0,0,.45);
+  --shadow-lg: 0 24px 60px rgba(0,0,0,.6);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--fg);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
+}
+h1,h2,h3,h4,h5 { margin: 0; font-weight: 600; letter-spacing: -0.011em; }
+p { margin: 0 0 .6em; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, .mono, .num { font-family: var(--font-mono); font-size: .92em; }
+::selection { background: var(--accent); color: #fff; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 6px; border: 2px solid var(--bg); }
+::-webkit-scrollbar-thumb:hover { background: var(--fg-subtle); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }

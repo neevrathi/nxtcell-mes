@@ -1,0 +1,38 @@
+# =============================================================================
+# Render blueprint — free tier, no card required.
+#   1. Push this repository to GitHub.
+#   2. Render → New → Blueprint → pick the repository.
+#   3. Paste your Neon (or Render) Postgres connection string into DATABASE_URL.
+# Leave DATABASE_URL unset to run on SQLite instead; on the free plan the disk
+# is ephemeral, so state resets whenever the instance restarts.
+# =============================================================================
+services:
+  - type: web
+    name: nxtcell-mes
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm install --omit=dev && node build/build.js server
+    startCommand: node server-node/src/index.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22.11.0"
+      - key: SESSION_SECRET
+        generateValue: true          # random, stable for the life of the service
+      - key: BOOTSTRAP_PASSWORD
+        sync: false                  # set this yourself — the first admin password
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: ALLOW_DEMO_LOGIN
+        value: "true"
+      - key: WORLD_SEED
+        value: "20260827"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_URL
+        sync: false                  # paste a Postgres URL here for durable state

@@ -1,0 +1,7 @@
+node_modules/
+server-node/data/
+server-node/public/
+ci-data/
+*.log
+.DS_Store
+.env

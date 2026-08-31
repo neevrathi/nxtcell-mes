@@ -1,0 +1,71 @@
+# =============================================================================
+# Provision and deploy to Render.
+#
+# Runs on GitHub's runners (which can reach the Render API) and does the whole
+# thing: finds or creates a free PostgreSQL instance, finds or creates the web
+# service, wires the environment, deploys, waits for it to go live and prints
+# the URL.
+#
+# Requires one repository secret:
+#   RENDER_API_KEY   Render → Account Settings → API Keys → Create API Key
+#
+# Safe to re-run: every step is find-or-create, so a second run just redeploys.
+# =============================================================================
+name: Provision Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      service_name:
+        description: Render service name
+        default: nxtcell-mes
+      region:
+        description: 'Render region (singapore | frankfurt | oregon | ohio | virginia)'
+        default: singapore
+      database:
+        description: Create a managed PostgreSQL instance
+        type: boolean
+        default: true
+      demo_logins:
+        description: Show one-click role chips on the sign-in screen
+        type: boolean
+        default: false
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Provision and deploy
+        id: deploy
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          SERVICE_NAME: ${{ inputs.service_name }}
+          REGION: ${{ inputs.region }}
+          WANT_DB: ${{ inputs.database }}
+          DEMO: ${{ inputs.demo_logins }}
+          REPO_URL: https://github.com/${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          BOOTSTRAP_PASSWORD: ${{ secrets.BOOTSTRAP_PASSWORD }}
+        run: node .github/scripts/render-deploy.mjs
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Nxtcell MES deployment"
+            echo ""
+            if [ -n "${{ steps.deploy.outputs.url }}" ]; then
+              echo "**Live at:** ${{ steps.deploy.outputs.url }}"
+              echo ""
+              echo "| | |"
+              echo "|---|---|"
+              echo "| Service | \`${{ steps.deploy.outputs.service_id }}\` |"
+              echo "| Database | ${{ steps.deploy.outputs.database }} |"
+              echo "| Region | ${{ inputs.region }} |"
+              echo "| Health | ${{ steps.deploy.outputs.health }} |"
+            else
+              echo "Deployment did not complete — see the job log."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

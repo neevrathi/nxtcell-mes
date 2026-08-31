@@ -1,0 +1,29 @@
+{
+  "name": "nxtcell-mes",
+  "version": "5.0.0",
+  "private": true,
+  "description": "Nxtcell Mobility India — Manufacturing Execution System. Multi-user, event-sourced, with a browser replica of the authoritative domain engine.",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "main": "server-node/src/index.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "build": "node build/build.js server && node build/build.js standalone && node build/build.js artifact",
+    "build:server": "node build/build.js server",
+    "start": "node server-node/src/index.js",
+    "dev": "node build/build.js server && node --watch server-node/src/index.js",
+    "test": "node tests/run-seed.js && node tests/run-domain.js",
+    "test:ui": "node tests/smoke.js && node tests/interact.js",
+    "test:live": "node tests/server-smoke.js && node tests/concurrency.js",
+    "postinstall": "node build/build.js server"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "libsodium-wrappers": "^0.8.4",
+    "playwright": "^1.49.0"
+  }
+}

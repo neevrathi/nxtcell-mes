@@ -1,0 +1,38 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+
+      - name: Install
+        run: npm install --omit=dev
+
+      - name: Build every bundle
+        run: npm run build
+
+      - name: Domain and seed assertions
+        run: npm test
+
+      - name: Install browser
+        run: npm i -D playwright && npx playwright install --with-deps chromium
+
+      - name: Route and interaction suites
+        run: npm run test:ui
+
+      - name: Start the server
+        run: |
+          SESSION_SECRET=ci-secret SQLITE_PATH=./ci-data/mes.db PORT=8099 node server-node/src/index.js &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8099/api/health && break || sleep 2
+          done
+
+      - name: Hosted build, accessibility and concurrency suites
+        run: BASE=http://localhost:8099 npm run test:live
