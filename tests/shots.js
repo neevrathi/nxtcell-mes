@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./browser');
 const path = require('path'), fs = require('fs');
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'dist/shots');
@@ -7,7 +7,7 @@ const theme = process.env.THEME || 'dark';
 const full = process.env.FULL === '1';
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
-  const b = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const b = await launch();
   const p = await b.newPage({ viewport: { width: 1680, height: 1050 }, deviceScaleFactor: 1 });
   await p.goto('file://' + path.join(ROOT, 'dist/nxtcell-mes.html'));
   await p.waitForSelector('#app .sidebar');

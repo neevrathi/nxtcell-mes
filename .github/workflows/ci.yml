@@ -7,6 +7,9 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,3 +39,19 @@ jobs:
 
       - name: Hosted build, accessibility and concurrency suites
         run: BASE=http://localhost:8099 npm run test:live
+
+      # Runner log storage is not reachable from every environment, so a failed
+      # run reports what actually happened where anyone can read it.
+      - name: Report a failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LOG=$( { npm run build; npm test; } 2>&1 | tail -c 20000 || true)
+          BODY=$(printf 'CI failed on `%s`.\n\n```\n%s\n```' "${{ github.sha }}" "$LOG")
+          jq -n --arg t "CI failure — run ${{ github.run_number }}" --arg b "$BODY" \
+            '{title:$t, body:$b, labels:["ci-failure"]}' > /tmp/ci-issue.json
+          curl -sS -X POST -H "authorization: Bearer $GH_TOKEN" \
+            -H "accept: application/vnd.github+json" -H "content-type: application/json" \
+            --data @/tmp/ci-issue.json \
+            "https://api.github.com/repos/${{ github.repository }}/issues" -o /dev/null -w 'reported %{http_code}\n'

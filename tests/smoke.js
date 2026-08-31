@@ -1,5 +1,5 @@
 /* Headless smoke test: loads the built app, walks every route, captures errors. */
-const { chromium } = require('playwright');
+const { launch } = require('./browser');
 const path = require('path');
 const fs = require('fs');
 const ROOT = path.join(__dirname, '..');
@@ -7,7 +7,7 @@ const ROOT = path.join(__dirname, '..');
 const ROUTES = process.env.ROUTES ? process.env.ROUTES.split(',') : null;
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push('[console] ' + m.text()); });

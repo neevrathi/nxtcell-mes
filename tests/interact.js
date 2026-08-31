@@ -1,10 +1,10 @@
 /* Interaction test: drives real workflows through the UI and checks state. */
-const { chromium } = require('playwright');
+const { launch } = require('./browser');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1680, height: 1050 } });
   page.setDefaultTimeout(6000);
   const errors = [];

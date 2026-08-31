@@ -1,6 +1,6 @@
 /* Two independent browsers on one server: sign in, act, and verify that both
    replicas converge on an identical state fingerprint. */
-const { chromium } = require('playwright');
+const { launch } = require('./browser');
 const BASE = process.env.BASE || 'http://localhost:8099';
 const PW = process.env.DEMO_PASSWORD || 'Nxtcell@2026';
 
@@ -42,7 +42,7 @@ async function settle(pages, ms) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+  const browser = await launch();
   const t0 = Date.now();
 
   log('\n== sign-in ==');

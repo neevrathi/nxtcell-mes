@@ -1,12 +1,12 @@
 /* Hosted build: walk every route as an administrator and audit accessibility. */
-const { chromium } = require('playwright');
+const { launch } = require('./browser');
 const BASE = process.env.BASE || 'http://localhost:8099';
 const PW = process.env.DEMO_PASSWORD || 'Nxtcell@2026';
 let failures = 0;
 const check = (n, ok, extra) => { console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${n}${extra ? '  ' + extra : ''}`); if (!ok) failures++; };
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] });
+  const browser = await launch();
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
